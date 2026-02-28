@@ -22,10 +22,10 @@ The whole pipeline runs in under a millisecond for networks of a few thousand us
 
 ## Project Structure
 
-├── friendship_graph.py              # Graph implementation (Anushka)
-├── profile_store.py                 # Hash table implementation (Shanmukh)
-├── suggestion_ranker.py             # Max-heap implementation (Rajiv)
-├── recommendation_system.py         # Integration pipeline (Aashish)
+├── friendship_graph.py              # Graph implementation 
+├── profile_store.py                 # Hash table implementation 
+├── suggestion_ranker.py             # Max-heap implementation 
+├── recommendation_system.py         # Integration pipeline 
 ├── friendship_graph_test.py         # Graph tests (13 tests)
 ├── profile_store_test.py            # Hash table tests (12 tests)
 ├── suggestion_rank_test.py        # Heap tests (13 tests)
