@@ -1,4 +1,4 @@
-# Friend Recommendation System — Phase 2: Proof of Concept
+# Friend Recommendation System — Phase 3: Optimization and Scaling
 
 **Course:** MSCS532 – Algorithms and Data Structures  
 **University:** University of the Cumberlands  
@@ -7,83 +7,122 @@
 
 ---
 
-## What This Project Does
+## What Changed Since Phase 2
 
-This system takes a social network—users and their friendships—and figures out who you should connect with next. It works the same way your brain does at a party: if two of your friends both know someone you have never met, that person is probably worth talking to.
+Phase 2 gave us a working pipeline that passed 45 tests and handled a few thousand users. Phase 3 makes it faster, smarter, and bigger.
 
-Under the hood, three data structures handle the heavy lifting:
+The three biggest improvements:
 
-- A **hash table** stores user profiles so we can look anyone up almost instantly.
-- An **adjacency-list graph** maps out who is friends with whom, and a breadth-first search finds friends-of-friends.
-- A **max-heap** ranks those candidates so the person with the most mutual connections shows up first.
+- **BFS got 50% faster** by swapping the Python list queue for a 'deque'. Calling 'list.pop(0)' shifts every remaining element one slot to the left, which is O(n). 'deque.popleft()' does it in O(1). Four lines of code, half the runtime at 50,000 users.
 
-The whole pipeline runs in under a millisecond for networks of a few thousand users.
+- **The hash table stopped clustering** by switching from linear probing to double hashing with prime-sized tables. Linear probing lets collisions pile up into long runs. Double hashing gives each key its own step size, so the clusters never form in the first place.
 
+- **The heap builds in O(n) now** using Floyd's algorithm instead of inserting elements one at a time (which costs O(n log n)). Load everything into the array first, then fix from the bottom up.
+
+We also added two new features:
+
+- **Weighted scoring** — Phase 2 ranked candidates purely by mutual friend count. Now the system also factors in shared interests, so two candidates with equal mutual friends get separated by how much they have in common with you.
+
+- **BFS caching** — Optional. When turned on, repeated BFS calls for the same user skip the traversal and return a cached copy. The cache clears automatically any time the graph changes.
+
+The full pipeline runs in under 0.13 ms at 50,000 users.
+
+---
 
 ## Project Structure
 
-├── friendship_graph.py              # Graph implementation 
-├── profile_store.py                 # Hash table implementation 
-├── suggestion_ranker.py             # Max-heap implementation 
-├── recommendation_system.py         # Integration pipeline 
-├── friendship_graph_test.py         # Graph tests (13 tests)
-├── profile_store_test.py            # Hash table tests (12 tests)
-├── suggestion_rank_test.py        # Heap tests (13 tests)
-├── recommendation_system_test.py    # Integration tests + demo + benchmarks (7 tests)
-└── README.md                        # This file
+'''
+MSCS532_GROUP_PROJECT_2/
+├── Results/
+│   ├── benchmark_results.csv           # Raw timing data across 5 network sizes
+│   ├── bfs_comparison.png              # Phase 2 vs Phase 3 BFS bar chart
+│   ├── heap_comparison.png             # Phase 2 vs Phase 3 heap bar chart
+│   └── scaling_chart.png               # Pipeline scaling line chart (500→50K)
+├── src/
+│   ├── friendship_graph.py             # Graph with deque BFS and caching
+│   ├── profile_store.py                # Hash table with double hashing
+│   ├── suggestion_ranker.py            # Max-heap with Floyd's build + weighted scoring
+│   ├── recommendation_system.py        # Integration pipeline
+│   ├── friendship_graph_test.py        # Graph tests (15 tests)
+│   ├── profile_store_test.py           # Hash table tests (14 tests)
+│   ├── suggestion_rank_test.py         # Heap tests (17 tests)
+│   └── recommendation_system_test.py   # Integration tests + demo + benchmarks (9 tests)
+└── README.md
+'''
 
+---
 
 ## How to Run
 
-You need Python 3.7 or higher. No external packages are required—everything uses the standard library.
+You need Python 3.8 or higher. The only optional dependency is 'matplotlib' for generating the charts. Everything else uses the standard library.
 
-### Run everything (all 45 tests + demo + benchmarks):
+'''bash
+pip install matplotlib
+'''
 
-```bash
-python recommendation_system.py_test
-```
+### Run everything (all 55 tests + demo + benchmarks + charts):
+
+'''bash
+cd src
+python recommendation_system_test.py
+'''
 
 This will:
-1. Run all 45 tests across all four modules
+1. Run all 55 tests across all four modules
 2. Print a pass/fail summary
-3. Run a demonstration with sample users and friendships
-4. Benchmark hash lookups, BFS traversal, and the full pipeline at 100, 500, 1000, and 5000 users
+3. Run a demonstration with 12 sample users showing both mutual-only and weighted recommendations
+4. Benchmark Phase 2 vs Phase 3 at 500, 1,000, 5,000, 10,000, and 50,000 users
+5. Save charts and a CSV to the 'Results/' folder
 
 ### Run individual module tests:
 
-```bash
-python friendship_graph.py_test      # 13 graph tests
-python profile_store.py_test         # 12 hash table tests
-python suggestion_ranker.py_test     # 13 heap tests
-```
+'''bash
+cd src
+python friendship_graph_test.py      # 15 graph tests
+python profile_store_test.py         # 14 hash table tests
+python suggestion_rank_test.py       # 17 heap tests
+'''
 
 ### Use the implementation in your own code:
 
-```python
+'''python
 from recommendation_system import FriendRecommendationSystem
 
-system = FriendRecommendationSystem()
+system = FriendRecommendationSystem(enable_cache=True)
 system.register_user("alice", "Alice Johnson", 28, ["hiking", "photography"])
 system.register_user("bob", "Bob Smith", 32, ["gaming", "photography"])
 system.add_friendship("alice", "bob")
 
-recommendations = system.get_recommendations("alice", top_k=5)
-```
+# Mutual friends only (Phase 2 behavior)
+recs = system.get_recommendations("alice", top_k=5)
+
+# Weighted: mutual friends + shared interests (Phase 3)
+recs = system.get_recommendations("alice", top_k=5, use_weighted=True)
+'''
 
 ### Expected output (test summary):
 
-```
-#  ALL TESTS: 45 passed, 0 failed
-```
+'''
+#  ALL TESTS: 55 passed, 0 failed
+'''
+
+---
 
 ## How the Pipeline Works
 
-Given a target user, the system runs four steps:
+Same four-step pipeline as Phase 2, with optimizations at each stage:
 
-1. **BFS on the graph** — Starting from the target user, BFS explores outward in layers. Direct friends (depth 1) are skipped since you already know them. Friends-of-friends (depth 2) become the candidate pool.
+1. **BFS on the graph** — Starting from the target user, BFS explores outward using a 'deque' instead of a list. Friends-of-friends become the candidate pool. Results can be cached.
 
-2. **Mutual friend counting** — For each candidate, the system computes how many of the target user's direct friends are also friends with that candidate. This is done through set intersection on the adjacency lists.
+2. **Mutual friend counting** — For each candidate, set intersection on the adjacency lists counts shared connections. Phase 3 accesses the adjacency list directly instead of going through a method call, shaving off dispatch overhead in the hot loop.
 
-3. **Heap ranking** — Candidates and their mutual friend counts go into the max-heap. The top-k are extracted in descending order of mutual connections.
+3. **Heap ranking** — Candidates go into the max-heap using Floyd's build-heap (O(n) instead of O(n log n)). When weighted mode is on, scores combine mutual friends and shared interests rather than using mutual count alone.
 
-4. **Profile lookup** — The hash table provides full profile details (name, age, interests) for each recommended user.
+4. **Profile lookup** — The double-hashed table provides full profile details. Prime-sized tables keep probe counts low even under heavy load.
+
+---
+
+## Phase 2 vs Phase 3 at a Glance
+
+Phase 2 vs Phase 3 at a Glance
+Phase 2Phase 3BFS queuelist.pop(0) — O(n)deque.popleft() — O(1)Hash probingLinear probingDouble hashing, prime table sizesHeap buildOne-at-a-time insert — O(n log n)Floyd's build-heap — O(n)Ranking signalMutual friends onlyMutual friends + shared interestsCachingNoneOptional BFS result cacheTest count4555Max scale tested5,000 users50,000 usersPipeline at 50K—0.13 ms
