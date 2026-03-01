@@ -1,16 +1,14 @@
 """
 Test Suite: test_suggestion_ranker.py
-Tests for the MaxHeap class and rank_suggestions function.
+Tests for MaxHeap with Floyd's build-heap and weighted scoring.
+Phase 2 tests (1-13) plus Phase 3 tests (14-17).
 Run: python test_suggestion_ranker.py
 """
 
-from suggestion_ranker import MaxHeap, rank_suggestions
+from suggestion_ranker import MaxHeap, rank_suggestions, compute_weighted_score
 
 
 def run_heap_tests():
-    """
-    Comprehensive test suite for the MaxHeap and rank_suggestions.
-    """
     print("=" * 60)
     print("  MAX-HEAP MODULE - TEST SUITE")
     print("=" * 60)
@@ -106,7 +104,7 @@ def run_heap_tests():
     # Test 8: get_top_k with k larger than heap size
     print("\nTest 8: Get top 10 from heap with 3 remaining elements")
     result = h6.get_top_k(10)
-    if len(result) == 3:  # only 3 left after extracting 3 above
+    if len(result) == 3:
         print(f"  PASSED - returned all {len(result)} remaining elements")
         passed += 1
     else:
@@ -137,7 +135,7 @@ def run_heap_tests():
         passed += 1
 
     # Test 11: rank_suggestions integration
-    print("\nTest 11: rank_suggestions function")
+    print("\nTest 11: rank_suggestions function (now uses Floyd's build)")
     suggestions = {"eve": 3, "frank": 1, "grace": 4, "henry": 2, "ivy": 5}
     ranked = rank_suggestions(suggestions, top_k=3)
     names = [name for _, name in ranked]
@@ -170,12 +168,60 @@ def run_heap_tests():
         print("  FAILED")
         failed += 1
 
+    # Test 14 (Phase 3): Floyd's build_heap produces valid heap
+    print("\nTest 14: Floyd's build_heap creates valid max-heap")
+    h10 = MaxHeap()
+    items = [(3, "c"), (9, "i"), (1, "a"), (7, "g"), (5, "e"), (2, "b"), (8, "h")]
+    h10.build_heap(items)
+    if h10._verify_heap_property() and h10.peek()[0] == 9:
+        print("  PASSED - valid heap with 9 at root")
+        passed += 1
+    else:
+        print(f"  FAILED - property: {h10._verify_heap_property()}, peek: {h10.peek()}")
+        failed += 1
+
+    # Test 15 (Phase 3): Floyd's build gives same extraction order as repeated inserts
+    print("\nTest 15: Floyd's build matches one-at-a-time insertion order")
+    h11a = MaxHeap()
+    h11a.build_heap([(4, "d"), (8, "h"), (2, "b"), (6, "f"), (1, "a")])
+    h11b = MaxHeap()
+    for p, v in [(4, "d"), (8, "h"), (2, "b"), (6, "f"), (1, "a")]:
+        h11b.insert(p, v)
+    order_a = [h11a.extract_max()[0] for _ in range(5)]
+    order_b = [h11b.extract_max()[0] for _ in range(5)]
+    if order_a == order_b == [8, 6, 4, 2, 1]:
+        print("  PASSED - both methods produce identical descending order")
+        passed += 1
+    else:
+        print(f"  FAILED - build: {order_a}, insert: {order_b}")
+        failed += 1
+
+    # Test 16 (Phase 3): Weighted score with shared interests
+    print("\nTest 16: Weighted scoring boosts candidates with shared interests")
+    score1 = compute_weighted_score(3, ["hiking", "music"], ["music", "art"])
+    score2 = compute_weighted_score(3, ["hiking", "music"], ["cooking", "art"])
+    if score1 > score2:
+        print(f"  PASSED - 1 shared interest scores higher ({score1} > {score2})")
+        passed += 1
+    else:
+        print(f"  FAILED - {score1} vs {score2}")
+        failed += 1
+
+    # Test 17 (Phase 3): Interest overlap breaks ties between equal mutual counts
+    print("\nTest 17: Interest overlap breaks mutual friend ties")
+    score_a = compute_weighted_score(2, ["hiking", "music", "art"], ["hiking", "music", "art"])
+    score_b = compute_weighted_score(2, ["hiking", "music", "art"], ["cooking", "gaming", "sports"])
+    if score_a > score_b:
+        print(f"  PASSED - 3 shared interests beats 0 ({score_a} vs {score_b})")
+        passed += 1
+    else:
+        print(f"  FAILED - {score_a} vs {score_b}")
+        failed += 1
+
     print(f"\n{'=' * 60}")
     print(f"  RESULTS: {passed} passed, {failed} failed out of {passed + failed}")
     print(f"{'=' * 60}")
     return passed, failed
-
-
 
 
 if __name__ == "__main__":
