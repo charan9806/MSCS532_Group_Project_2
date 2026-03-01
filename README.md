@@ -124,5 +124,33 @@ Same four-step pipeline as Phase 2, with optimizations at each stage:
 
 ## Phase 2 vs Phase 3 at a Glance
 
-Phase 2 vs Phase 3 at a Glance
-Phase 2Phase 3BFS queuelist.pop(0) — O(n)deque.popleft() — O(1)Hash probingLinear probingDouble hashing, prime table sizesHeap buildOne-at-a-time insert — O(n log n)Floyd's build-heap — O(n)Ranking signalMutual friends onlyMutual friends + shared interestsCachingNoneOptional BFS result cacheTest count4555Max scale tested5,000 users50,000 usersPipeline at 50K—0.13 ms
+BFS queue:
+  Phase 2 — list.pop(0), which is O(n)
+  Phase 3 — deque.popleft(), which is O(1)
+
+Hash probing:
+  Phase 2 — Linear probing
+  Phase 3 — Double hashing with prime table sizes
+
+Heap build:
+  Phase 2 — One-at-a-time insert, O(n log n)
+  Phase 3 — Floyd's build-heap, O(n)
+
+Ranking signal:
+  Phase 2 — Mutual friends only
+  Phase 3 — Mutual friends + shared interests
+
+Caching:
+  Phase 2 — None
+  Phase 3 — Optional BFS result cache
+
+Test count:
+  Phase 2 — 45
+  Phase 3 — 55
+
+Max scale tested:
+  Phase 2 — 5,000 users
+  Phase 3 — 50,000 users
+
+Pipeline at 50K:
+  Phase 3 — 0.13 ms
