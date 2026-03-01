@@ -1,6 +1,7 @@
 """
 Test Suite: test_profile_store.py
-Tests for the HashTable and UserProfile classes.
+Tests for the optimized HashTable with double hashing and prime sizing.
+Phase 2 tests (1-12) plus Phase 3 probe analysis tests (13-14).
 Run: python test_profile_store.py
 """
 
@@ -8,10 +9,6 @@ from profile_store import UserProfile, HashTable
 
 
 def run_hashtable_tests():
-    """
-    Comprehensive test suite for the HashTable and UserProfile classes.
-    Covers normal operations, edge cases, and error paths.
-    """
     print("=" * 60)
     print("  HASH TABLE MODULE - TEST SUITE")
     print("=" * 60)
@@ -65,7 +62,6 @@ def run_hashtable_tests():
     # Test 5: Probe chain survives deletion
     print("\nTest 5: Lookup works after deletion in probe chain")
     ht2 = HashTable(initial_capacity=4)
-    # Force collisions by using small capacity
     profiles = [
         UserProfile("a", "User A", 25, []),
         UserProfile("b", "User B", 26, []),
@@ -74,7 +70,6 @@ def run_hashtable_tests():
     for p in profiles:
         ht2.insert(p)
     ht2.delete("a")
-    # b and c should still be findable despite a being deleted
     if ht2.contains("b") and ht2.contains("c"):
         print("  PASSED - probe chain intact after deletion")
         passed += 1
@@ -85,12 +80,13 @@ def run_hashtable_tests():
     # Test 6: Automatic resizing
     print("\nTest 6: Table auto-resizes when load factor exceeded")
     ht3 = HashTable(initial_capacity=4, load_factor_threshold=0.7)
-    for i in range(10):
+    initial_cap = ht3.capacity
+    for i in range(20):
         ht3.insert(UserProfile(f"user{i}", f"User {i}", 20 + i, []))
     stats = ht3.get_stats()
-    if stats["capacity"] > 4 and stats["resize_count"] > 0:
+    if stats["capacity"] > initial_cap and stats["resize_count"] > 0:
         print(f"  PASSED - resized {stats['resize_count']} times, "
-              f"capacity now {stats['capacity']}")
+              f"capacity now {stats['capacity']} (prime)")
         passed += 1
     else:
         print("  FAILED")
@@ -98,9 +94,9 @@ def run_hashtable_tests():
 
     # Test 7: All users still accessible after resize
     print("\nTest 7: All entries survive resize")
-    all_found = all(ht3.contains(f"user{i}") for i in range(10))
-    if all_found and ht3.size == 10:
-        print("  PASSED - all 10 users accessible after resize")
+    all_found = all(ht3.contains(f"user{i}") for i in range(20))
+    if all_found and ht3.size == 20:
+        print("  PASSED - all 20 users accessible after resize")
         passed += 1
     else:
         print("  FAILED")
@@ -163,12 +159,37 @@ def run_hashtable_tests():
         print(f"  FAILED - got {ids}")
         failed += 1
 
+    # Test 13 (Phase 3): Double hashing reduces average probes under heavy load
+    print("\nTest 13: Average probe count stays low under heavy load")
+    ht5 = HashTable(initial_capacity=16, load_factor_threshold=0.9)
+    for i in range(14):
+        ht5.insert(UserProfile(f"heavy{i}", f"Heavy {i}", 20, []))
+    ht5.reset_probe_counter()
+    for i in range(14):
+        ht5.lookup(f"heavy{i}")
+    avg = ht5.get_avg_probes()
+    if avg < 3.0:
+        print(f"  PASSED - avg probes = {avg:.2f} (under 3.0 at ~82% load)")
+        passed += 1
+    else:
+        print(f"  FAILED - avg probes = {avg:.2f} (too high)")
+        failed += 1
+
+    # Test 14 (Phase 3): Table capacity is always prime
+    print("\nTest 14: Table uses prime-sized capacity")
+    ht6 = HashTable(initial_capacity=10)
+    cap = ht6.capacity
+    if cap == 17:
+        print(f"  PASSED - capacity = {cap} (prime, next after 10)")
+        passed += 1
+    else:
+        print(f"  FAILED - capacity = {cap} (expected 17)")
+        failed += 1
+
     print(f"\n{'=' * 60}")
     print(f"  RESULTS: {passed} passed, {failed} failed out of {passed + failed}")
     print(f"{'=' * 60}")
     return passed, failed
-
-
 
 
 if __name__ == "__main__":

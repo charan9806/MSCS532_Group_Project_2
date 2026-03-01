@@ -1,8 +1,10 @@
 """
 Module: profile_store.py
-Owner: Shanmukh charan Reddy Sabbasani
-Manages user profiles using a custom hash table with open addressing.
-Includes error handling, input validation, and built-in test cases.
+Phase 3 — Hash table with double hashing, prime table sizes, and probe tracking.
+Changes from Phase 2:
+  - Replaced linear probing with double hashing to reduce primary clustering
+  - Table sizes are always prime to guarantee full table coverage with double hashing
+  - Added probe-count tracking for performance analysis
 """
 
 
@@ -34,11 +36,27 @@ class UserProfile:
         return self.user_id == other.user_id
 
 
+# Precomputed primes for table sizing, each roughly double the previous.
+_PRIME_SIZES = [
+    17, 37, 79, 163, 331, 673, 1361, 2729, 5471, 10949,
+    21911, 43853, 87719, 175447, 350899, 701819, 1403641,
+]
+
+
+def _next_prime_capacity(current):
+    """Return the smallest prime in the table larger than current."""
+    for p in _PRIME_SIZES:
+        if p > current:
+            return p
+    return current * 2 + 1
+
+
 class HashTable:
     """
-    Hash table using open addressing with linear probing.
-    Automatically resizes when load factor exceeds the threshold.
-    Uses a sentinel marker for deleted slots to preserve probe chains.
+    Hash table using open addressing with double hashing.
+    Phase 2 used linear probing which suffers from primary clustering.
+    Double hashing spreads entries more evenly because the step size
+    depends on the key itself, not just the initial hash position.
     """
 
     DELETED = "___DELETED___"
@@ -49,42 +67,63 @@ class HashTable:
         if not (0.1 <= load_factor_threshold <= 0.95):
             raise ValueError("load_factor_threshold should be between 0.1 and 0.95")
 
-        self.capacity = initial_capacity
+        self.capacity = _next_prime_capacity(initial_capacity - 1)
         self.load_factor_threshold = load_factor_threshold
         self.size = 0
         self.table = [None] * self.capacity
         self._resize_count = 0
+        self._total_probes = 0
+        self._total_operations = 0
 
-    def _hash(self, key):
-        """Compute hash index using Python's built-in hash function."""
+    def _hash1(self, key):
+        """Primary hash function."""
         return hash(key) % self.capacity
+
+    def _hash2(self, key):
+        """
+        Secondary hash for the double hashing step size.
+        Returns a value between 1 and capacity-1. Because the table
+        size is prime, any step in that range will eventually visit
+        every slot before cycling back to the start.
+        """
+        h = hash(key + "_secondary")
+        step = 1 + (h % (self.capacity - 1))
+        return step
 
     def _probe(self, key):
         """
-        Linear probing: walk forward from the hash index until we find
-        the key, an empty slot, or wrap all the way around.
-        Returns (index, found_boolean).
+        Double hashing: index = (h1 + i * h2) mod capacity.
+        Returns (index, found_boolean). Tracks probe count.
         """
-        index = self._hash(key)
+        index = self._hash1(key)
+        step = self._hash2(key)
         start_index = index
+        probes = 0
 
         while True:
+            probes += 1
             entry = self.table[index]
 
             if entry is None:
+                self._total_probes += probes
+                self._total_operations += 1
                 return index, False
 
             if entry != self.DELETED and entry.user_id == key:
+                self._total_probes += probes
+                self._total_operations += 1
                 return index, True
 
-            index = (index + 1) % self.capacity
+            index = (index + step) % self.capacity
             if index == start_index:
+                self._total_probes += probes
+                self._total_operations += 1
                 return index, False
 
     def _resize(self):
-        """Double the table and rehash all existing entries."""
+        """Grow to the next prime size and rehash all entries."""
         old_table = self.table
-        self.capacity *= 2
+        self.capacity = _next_prime_capacity(self.capacity)
         self.table = [None] * self.capacity
         self.size = 0
         self._resize_count += 1
@@ -94,40 +133,24 @@ class HashTable:
                 self.insert(entry)
 
     def insert(self, profile):
-        """
-        Insert or update a user profile.
-        Triggers resize if load factor exceeds threshold.
-        Average case: O(1). Worst case during resize: O(n).
-        """
         if not isinstance(profile, UserProfile):
             raise TypeError("Can only insert UserProfile instances")
-
         if self.size / self.capacity >= self.load_factor_threshold:
             self._resize()
-
         index, found = self._probe(profile.user_id)
         if not found:
             self.size += 1
         self.table[index] = profile
 
     def lookup(self, user_id):
-        """
-        Retrieve a user profile by user_id.
-        Returns None if not found. Average case: O(1).
-        """
         if not isinstance(user_id, str):
             raise TypeError(f"user_id must be a string, got {type(user_id)}")
-
         index, found = self._probe(user_id)
         if found:
             return self.table[index]
         return None
 
     def delete(self, user_id):
-        """
-        Remove a user profile by marking the slot as DELETED.
-        Returns True if deleted, False if user not found.
-        """
         index, found = self._probe(user_id)
         if found:
             self.table[index] = self.DELETED
@@ -136,21 +159,28 @@ class HashTable:
         return False
 
     def contains(self, user_id):
-        """Check whether a user_id exists in the table."""
         _, found = self._probe(user_id)
         return found
 
     def get_all_users(self):
-        """Return a list of all active user profiles."""
         return [entry for entry in self.table
                 if entry is not None and entry != self.DELETED]
 
     def get_load_factor(self):
-        """Current load factor of the table."""
         return self.size / self.capacity
 
+    def get_avg_probes(self):
+        """Average probes per operation — key metric for clustering analysis."""
+        if self._total_operations == 0:
+            return 0.0
+        return self._total_probes / self._total_operations
+
+    def reset_probe_counter(self):
+        """Reset probe tracking for a fresh measurement window."""
+        self._total_probes = 0
+        self._total_operations = 0
+
     def get_stats(self):
-        """Return diagnostic information about the table."""
         deleted_count = sum(1 for e in self.table if e == self.DELETED)
         empty_count = sum(1 for e in self.table if e is None)
         return {
@@ -160,4 +190,5 @@ class HashTable:
             "deleted_slots": deleted_count,
             "empty_slots": empty_count,
             "resize_count": self._resize_count,
+            "avg_probes": round(self.get_avg_probes(), 3),
         }
