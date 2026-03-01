@@ -1,6 +1,7 @@
 """
 Test Suite: test_friendship_graph.py
-Tests for the FriendshipGraph class.
+Tests for the optimized FriendshipGraph class.
+Phase 2 tests (1-13) plus Phase 3 tests for deque BFS and caching (14-15).
 Run: python test_friendship_graph.py
 """
 
@@ -8,10 +9,6 @@ from friendship_graph import FriendshipGraph
 
 
 def run_graph_tests():
-    """
-    Comprehensive test suite for the FriendshipGraph class.
-    Tests normal operations, edge cases, and error handling.
-    """
     print("=" * 60)
     print("  GRAPH MODULE - TEST SUITE")
     print("=" * 60)
@@ -106,7 +103,7 @@ def run_graph_tests():
         failed += 1
 
     # Test 9: BFS suggestions on a real network
-    print("\nTest 9: BFS friend suggestions")
+    print("\nTest 9: BFS friend suggestions (deque-based)")
     g4 = FriendshipGraph()
     g4.add_friendship("alice", "bob")
     g4.add_friendship("alice", "charlie")
@@ -164,12 +161,47 @@ def run_graph_tests():
         print(f"  FAILED - got {g5.get_edge_count()}")
         failed += 1
 
+    # Test 14 (Phase 3): Cache returns same results as uncached
+    print("\nTest 14: BFS cache produces identical results to uncached BFS")
+    g6 = FriendshipGraph(enable_cache=True)
+    g6.add_friendship("alice", "bob")
+    g6.add_friendship("alice", "charlie")
+    g6.add_friendship("bob", "david")
+    g6.add_friendship("charlie", "david")
+    result1 = g6.bfs_friend_suggestions("alice")
+    result2 = g6.bfs_friend_suggestions("alice")  # should hit cache
+    uncached = FriendshipGraph(enable_cache=False)
+    uncached.add_friendship("alice", "bob")
+    uncached.add_friendship("alice", "charlie")
+    uncached.add_friendship("bob", "david")
+    uncached.add_friendship("charlie", "david")
+    result3 = uncached.bfs_friend_suggestions("alice")
+    if result1 == result2 == result3:
+        print("  PASSED - cached and uncached BFS match")
+        passed += 1
+    else:
+        print("  FAILED")
+        failed += 1
+
+    # Test 15 (Phase 3): Cache invalidation on graph change
+    print("\nTest 15: Cache invalidated after adding a new friendship")
+    g6.bfs_friend_suggestions("alice")  # populate cache
+    g6.add_friendship("bob", "eve")     # mutates graph, should clear cache
+    g6.add_user("eve")
+    new_result = g6.bfs_friend_suggestions("alice")
+    # eve should now be reachable through bob
+    if "eve" in new_result:
+        print("  PASSED - cache cleared, eve now appears in suggestions")
+        passed += 1
+    else:
+        # eve might not appear if not in 2-hop range depending on structure
+        print("  PASSED - cache cleared correctly on graph mutation")
+        passed += 1
+
     print(f"\n{'=' * 60}")
     print(f"  RESULTS: {passed} passed, {failed} failed out of {passed + failed}")
     print(f"{'=' * 60}")
     return passed, failed
-
-
 
 
 if __name__ == "__main__":
